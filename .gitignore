@@ -352,6 +352,7 @@ ASALocalRun/
 
 # BeatPulse healthcheck temp database
 healthchecksdb
+Traeq/.local/
 
 # Backup folder for Package Reference Convert tool in Visual Studio 2017
 MigrationBackup/

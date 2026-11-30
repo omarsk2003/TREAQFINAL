@@ -1,5 +1,7 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Data.Sqlite;
 using Traeq.Areas.Pharmacy.Services;
 using Traeq.Data;
 using Traeq.Models;
@@ -7,10 +9,35 @@ using Traeq.Repositories;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Console logging works for local runs without requiring Windows Event Log permissions.
+builder.Logging.ClearProviders();
+builder.Logging.AddConsole();
+builder.Logging.AddDebug();
+
 builder.Services.AddControllersWithViews();
 
+var sqliteConnection = builder.Configuration.GetConnectionString("SqliteConnection");
+if (builder.Environment.IsDevelopment() && !string.IsNullOrWhiteSpace(sqliteConnection))
+{
+    var connection = new SqliteConnectionStringBuilder(sqliteConnection);
+    var databasePath = Path.IsPathRooted(connection.DataSource)
+        ? connection.DataSource
+        : Path.Combine(builder.Environment.ContentRootPath, connection.DataSource);
+    Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
+    connection.DataSource = databasePath;
+    sqliteConnection = connection.ToString();
+}
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+{
+    if (builder.Environment.IsDevelopment() && !string.IsNullOrWhiteSpace(sqliteConnection))
+        options.UseSqlite(sqliteConnection);
+    else
+        options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"));
+});
+
+if (builder.Environment.IsDevelopment())
+    builder.Services.AddDataProtection().PersistKeysToFileSystem(
+        new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, ".local", "keys")));
 
 builder.Services.AddIdentity<User, IdentityRole>(options =>
 {
@@ -95,6 +122,8 @@ using (var scope = app.Services.CreateScope())
         var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
 
         await SeedData.Initialize(services, userManager, roleManager);
+        if (app.Environment.IsDevelopment())
+            await DemoDataSeeder.InitializeAsync(context, userManager);
     }
     catch (Exception ex)
     {

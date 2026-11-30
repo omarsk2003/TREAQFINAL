@@ -68,12 +68,14 @@ namespace Traeq.Areas.Pharmacy.Controllers
                                  && m.Quantity < 10
                                  && !m.IsDelete);
 
-            var dailyRevenue = await _context.Orders
+            var dailyAmounts = await _context.Orders
                 .Where(o => o.PharmacyId == pharmacy.Id
                             && o.OrderDate >= today && o.OrderDate < tomorrow
                             && o.OrderStatus != "Rejected"
                             && o.OrderStatus != "Pending")
-                .SumAsync(o => o.TotalAmount);
+                .Select(o => o.TotalAmount)
+                .ToListAsync();
+            var dailyRevenue = dailyAmounts.Sum();
 
             var dailyOrders = await _context.Orders
                 .CountAsync(o => o.PharmacyId == pharmacy.Id
